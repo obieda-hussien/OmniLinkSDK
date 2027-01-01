@@ -92,6 +92,27 @@ The derived material contains independent:
 
 The long-lived private identity key is never used as an encryption key.
 
+### Session key derivation
+
+The KDF input is the raw ECDH shared secret: the 32-byte x-coordinate of the shared P-256 point, as
+`KeyAgreement.generateSecret()` returns it. It is not the full point and not a hash of it.
+
+```text
+salt                        = SHA-256(clientNonce || serverNonce || SHA-256(transcript))
+PRK                         = HMAC-SHA256(salt, sharedSecret)
+OKM                         = HKDF-Expand(PRK, "omnilink-session-v1", 72)
+client -> server key        = OKM[0..32]
+server -> client key        = OKM[32..64]
+client -> server nonce prefix = OKM[64..68]
+server -> client nonce prefix = OKM[68..72]
+session id                  = first 16 bytes of SHA-256(transcript), hex
+```
+
+`transcript` is the handshake transcript described above. A peer that feeds a different secret or a
+different info string derives different keys, and the mismatch surfaces as an AEAD tag failure on
+the first frame rather than at the handshake. `TransportCryptoTest` pins this recipe with fixed
+inputs so it cannot drift silently.
+
 ### Hello encoding is part of the protocol
 
 Each hello is signed as raw bytes, so its encoding is a wire rule rather than an implementation
