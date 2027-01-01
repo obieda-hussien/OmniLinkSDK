@@ -259,6 +259,24 @@ For explicit pairing, a consumer supplies `PeerAdmissionHandler`. The handler re
 
 A newly admitted peer is **not persisted until its signature proof succeeds**.
 
+### Admission runs before the proof, on purpose
+
+The server resolves trust from the hello, before it reads `ClientProof`, and writes its rejection at
+that point. The reasons:
+
+- an unknown peer is refused without being asked for a signature it cannot produce: the server
+  sends its hello, which the signed transcript needs, and then the refusal, and it never waits for a
+  `ClientProof`;
+- a rejected peer never learns whether its key would have been accepted, because nothing about the
+  outcome depends on its proof.
+
+The cost is that an unproven peer does receive the server hello, and with it the server's identity
+public key and the pairing code, before it is refused. Both are public-key material and a six-digit code derived from two
+fingerprints, and neither is usable without a pin the user approves out of band. Moving admission
+after the proof would cost an extra round trip for every unknown peer and require a protocol-version
+bump, so the ordering stays and this section is the record of why. `OmniTcpTransportTest` asserts it:
+an unknown peer is refused without ever sending a proof.
+
 The six-digit code is derived from both long-lived public-key fingerprints. A real UI should show it
 on both endpoints or verify the full fingerprint out of band before granting meaningful privileges.
 

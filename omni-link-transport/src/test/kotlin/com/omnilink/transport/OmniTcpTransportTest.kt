@@ -4,6 +4,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -365,5 +366,67 @@ class OmniTcpTransportTest {
                 response.toString(Charsets.UTF_8)
             )
         }
+    }
+
+    @Test
+    fun `an unknown peer is refused before it sends a proof`() = runBlocking {
+        val serverIdentity = JvmEcSigningIdentity.generate("ordering-server", PeerRole.SERVICE)
+        val clientIdentity = JvmEcSigningIdentity.generate("ordering-client", PeerRole.DESKTOP)
+        val server = OmniTcpServer(
+            serverIdentity,
+            InMemoryPeerTrustStore(),
+            bindAddress = InetAddress.getLoopbackAddress(),
+            port = 0
+        )
+        server.start(onSession = { it.close() }, onError = {})
+
+        Socket("127.0.0.1", server.localPort).use { socket ->
+            socket.soTimeout = 5_000
+            val hello = ClientHello(
+                peerId = clientIdentity.peerId,
+                role = clientIdentity.role,
+                identityPublicKeyHex = clientIdentity.publicKeyEncoded.toHex(),
+                ephemeralPublicKeyHex = TransportCrypto.generateEphemeral().pair.public.encoded.toHex(),
+                nonceHex = TransportCrypto.randomBytes(32).toHex(),
+                timestampEpochMs = System.currentTimeMillis(),
+                platformSignerSha256 = emptySet()
+            )
+            val bytes = TransportJson.instance
+                .encodeToString(ClientHello.serializer(), hello)
+                .toByteArray(Charsets.UTF_8)
+            val output = DataOutputStream(socket.getOutputStream())
+            output.writeInt(bytes.size)
+            output.write(bytes)
+            output.flush()
+
+            // No ClientProof is written here: the refusal has to arrive without one, which is what
+            // makes the ordering observable rather than a comment.
+            val input = DataInputStream(socket.getInputStream())
+            fun readFrame(): String {
+                val frame = ByteArray(input.readInt())
+                input.readFully(frame)
+                return frame.toString(Charsets.UTF_8)
+            }
+
+            // The server hello arrives first, because the transcript it signs includes it. That is
+            // the cost the doc names: an unproven peer does learn the server identity and the
+            // pairing code before it is refused.
+            val serverHelloFrame = TransportJson.instance.decodeFromString(
+                ServerHandshakeResponse.serializer(),
+                readFrame()
+            )
+            assertTrue(serverHelloFrame.accepted)
+            assertNotNull(serverHelloFrame.hello)
+
+            // The refusal follows, and this side has still not written a ClientProof.
+            val rejection = TransportJson.instance.decodeFromString(
+                ServerHandshakeResponse.serializer(),
+                readFrame()
+            )
+            assertFalse(rejection.accepted)
+            assertEquals("untrusted_peer", rejection.rejectionCode)
+        }
+
+        server.close()
     }
 }
