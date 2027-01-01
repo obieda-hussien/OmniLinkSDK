@@ -1,10 +1,10 @@
-# OmniLinkSDK 3.0 — Maintainer / Coding-Agent Instructions
+# OmniLinkSDK 3.1 — Maintainer / Coding-Agent Instructions
 
 This filename is retained because older planning material linked to it. It is no longer a speculative
 "build OmniLink from scratch" prompt.
 
 It now describes the invariants a coding agent or maintainer must preserve when changing OmniLinkSDK
-3.0 or preparing a later release.
+3.1 or preparing a later release.
 
 For consumer integration, read [INTEGRATION_GUIDE.md](INTEGRATION_GUIDE.md).
 
@@ -23,7 +23,7 @@ OmniLinkSDK
 Version source:
 
 ```properties
-OMNILINK_VERSION=3.0.0
+OMNILINK_VERSION=3.1.0
 ```
 
 Binder wire version:

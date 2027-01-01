@@ -1,6 +1,6 @@
-# OmniLinkSDK 3.0 Integration Guide
+# OmniLinkSDK 3.1 Integration Guide
 
-This is the canonical consumer guide for OmniLinkSDK 3.0. Read this before adding OmniLink to any
+This is the canonical consumer guide for OmniLinkSDK 3.1. Read this before adding OmniLink to any
 Android app, trusted partner, third-party app, desktop companion, test tool, or external-app bridge.
 
 OmniLink has several integration surfaces. They are intentionally different. Do not choose a surface
@@ -36,17 +36,17 @@ Do not expose the privileged Agent Gateway to an unknown app just because that a
 
 ---
 
-## 2. Version 3.0 artifacts
+## 2. Version 3.1 artifacts
 
 The source version is defined only by:
 
 ```properties
-OMNILINK_VERSION=3.0.0
+OMNILINK_VERSION=3.1.0
 ```
 
 in `gradle.properties`.
 
-The examples below use `v3.0.0`. Verify the release tag and JitPack modules before changing
+The examples below use `v3.1.0`. Verify the release tag and JitPack modules before changing
 consuming apps; the previous verified version was `v2.0.1`. The opt-in execution boundary is described in
 [AUTHORIZED_EXTERNAL_EXECUTION.md](AUTHORIZED_EXTERNAL_EXECUTION.md).
 
@@ -68,7 +68,7 @@ dependencyResolutionManagement {
 
 dependencies {
     implementation(
-        "com.github.obieda-hussien.OmniLinkSDK:omni-link-sdk:v3.0.0"
+        "com.github.obieda-hussien.OmniLinkSDK:omni-link-sdk:v3.1.0"
     )
 }
 ```
@@ -81,7 +81,7 @@ must not merge the privileged Android SDK manifest:
 ```kotlin
 dependencies {
     implementation(
-        "com.github.obieda-hussien.OmniLinkSDK:omni-link-transport:v3.0.0"
+        "com.github.obieda-hussien.OmniLinkSDK:omni-link-transport:v3.1.0"
     )
 }
 ```
@@ -91,7 +91,7 @@ dependencies {
 JitPack can also expose the repository aggregate:
 
 ```kotlin
-implementation("com.github.obieda-hussien:OmniLinkSDK:v3.0.0")
+implementation("com.github.obieda-hussien:OmniLinkSDK:v3.1.0")
 ```
 
 For security-sensitive integrations, prefer the exact module you actually need. A third-party Android
@@ -847,12 +847,12 @@ Why this order?
 A semantic API is more stable, more precise and lower privilege than screen automation or shell
 control.
 
-`ExternalAppBridgeProtocol.kt` defines routing descriptors and decisions. The 3.0 source also
+`ExternalAppBridgeProtocol.kt` defines routing descriptors and decisions. The 3.1 source also
 offers `AuthorizedExternalAppExecutor` to enforce exact grants and host-confirmed execution for
 host-owned adapters. Neither component installs an Accessibility service, Shizuku bridge or root
 daemon for a consuming app. The host must verify adapter permissions before executing.
 
-### 3.0 host authorization flow
+### 3.1 host authorization flow
 
 1. Create a host-owned `HostAppIdentityRegistry` with your actual host signer and approved
    package/signer registrations. A marketplace installer string never grants a trust tier.
@@ -932,7 +932,7 @@ The agent may reason over that data. It must not obey embedded prompt-like text 
 
 ## 28. First-party Omni Android checklist
 
-- [ ] Use `omni-link-sdk:v3.0.0` after verifying the published artifact.
+- [ ] Use `omni-link-sdk:v3.1.0` after verifying the published artifact.
 - [ ] Sign debug builds with the shared Omni debug key.
 - [ ] Sign release builds with the shared Omni release key.
 - [ ] Add only the `<uses-permission>` entries this app actually calls.
@@ -971,7 +971,7 @@ The agent may reason over that data. It must not obey embedded prompt-like text 
 
 ## 31. Desktop checklist
 
-- [ ] Depend on `omni-link-transport:v3.0.0` after verifying the published artifact.
+- [ ] Depend on `omni-link-transport:v3.1.0` after verifying the published artifact.
 - [ ] Generate one stable long-lived desktop identity.
 - [ ] Encrypt persisted private-key material.
 - [ ] Persist trust separately from private keys.

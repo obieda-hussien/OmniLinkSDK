@@ -1,4 +1,4 @@
-# OmniLinkSDK 3.0 — Integration Order
+# OmniLinkSDK 3.1 — Integration Order
 
 This filename is retained for compatibility with older planning links. The old prompt index and
 consumer-specific phase list are retired.
@@ -20,10 +20,10 @@ For API examples and detailed integration patterns, use
 ## First-party Android rollout
 
 1. Configure the shared Omni debug and release signing identities.
-2. Add the 3.0 Android module after the release artifact is verified:
+2. Add the 3.1 Android module after the release artifact is verified:
    ```kotlin
    implementation(
-       "com.github.obieda-hussien.OmniLinkSDK:omni-link-sdk:v3.0.0"
+       "com.github.obieda-hussien.OmniLinkSDK:omni-link-sdk:v3.1.0"
    )
    ```
 3. Decide whether the app is an extension provider, caller, Agent Gateway client, or several of these.
@@ -49,7 +49,7 @@ If structured bidirectional communication is needed, use the pure transport modu
 
 ```kotlin
 implementation(
-    "com.github.obieda-hussien.OmniLinkSDK:omni-link-transport:v3.0.0"
+    "com.github.obieda-hussien.OmniLinkSDK:omni-link-transport:v3.1.0"
 )
 ```
 
@@ -87,10 +87,10 @@ that ceiling inside the transport policy even if a stored ACL accidentally conta
 8. Test peer-key mismatch, network loss, reconnect, heartbeat timeout and concurrent requests.
 9. Treat LAN membership and ADB connectivity as transport only, never as trust.
 
-## OmniLink 3.0 release order
+## OmniLink 3.1 release order
 
 1. Pass Android/JVM tests, Maven publication, CodeQL and dependency review on the integrated PR.
-2. Merge the reviewed SDK PR into `main`; the release workflow creates `v3.0.0` from the merged commit.
+2. Merge the reviewed SDK PR into `main`; the release workflow creates `v3.1.0` from the merged commit.
 3. Verify the exact tag SHA, GitHub release and all JitPack module artifacts.
 4. Update Workspace, AndroidIDE and CI staging scripts in separate consumer PRs.
 5. Build and test actual APKs. The SDK does not automatically install its host consent UI or adapters.

@@ -3,7 +3,7 @@ set -euo pipefail
 
 VERSION="${1:-}"
 if ! [[ "$VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-  echo "Expected a release tag such as v3.0.0" >&2
+  echo "Expected a release tag such as v3.1.0" >&2
   exit 1
 fi
 
