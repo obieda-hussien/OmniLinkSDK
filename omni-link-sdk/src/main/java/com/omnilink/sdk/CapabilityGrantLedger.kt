@@ -133,6 +133,16 @@ data class CapabilityGrantRequest(
     val provider: GrantPrincipal,
     val capability: String,
     val resourceScope: CapabilityResourceScope,
+    /**
+     * Why this capability is being asked for, in the words the user is shown.
+     *
+     * The ledger compares this byte for byte when it decides whether a stored decision still
+     * applies, together with [dataScopes] and [risk]. It must therefore be a fixed phrase per
+     * capability and scope: anything request-specific in it - a path, a count, a timestamp - makes
+     * every stored decision stop matching, which silently turns
+     * [CapabilityGrantDecision.ALWAYS_FOR_THIS_CAPABILITY_AND_SCOPE] into a no-op and asks the user
+     * again on every call.
+     */
     val purpose: String,
     val dataScopes: Set<DataScope> = emptySet(),
     val risk: CapabilityRisk = CapabilityRisk.LOW,
