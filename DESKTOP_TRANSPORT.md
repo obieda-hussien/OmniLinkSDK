@@ -71,6 +71,22 @@ The derived material contains independent:
 
 The long-lived private identity key is never used as an encryption key.
 
+### Hello encoding is part of the protocol
+
+Each hello is signed as raw bytes, so its encoding is a wire rule rather than an implementation
+detail. A hello is canonical when it is the transport's own encoding of the hello fields:
+
+- a field carrying its default value is omitted (`protocolVersion`, `platformSignerSha256`,
+  `supportedFeatures`),
+- fields appear in declaration order,
+- the object is compact JSON with no insignificant whitespace.
+
+The client rebuilds the transcript by decoding the server hello and re-encoding it, so a server that
+adds a default-valued field produces a hello whose signature cannot verify. The SDK therefore checks
+canonical encoding before verifying: a server hello that is not canonical fails the client with
+`non_canonical_hello`, and a client hello that is not canonical is answered with the rejection code
+`non_canonical_hello`. The transcript itself is unchanged by this check; only the diagnosis is.
+
 ## Frame security
 
 Each encrypted record contains a monotonically increasing sequence number.

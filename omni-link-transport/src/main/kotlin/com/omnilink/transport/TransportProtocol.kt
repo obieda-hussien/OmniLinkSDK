@@ -135,8 +135,15 @@ class HandshakeRejectedException(
     message: String
 ) : OmniTransportException("$code: $message")
 
-class PeerAuthenticationException(message: String) :
-    OmniTransportException(message)
+class PeerAuthenticationException(
+    message: String,
+    /**
+     * Stable machine-readable reason, when the peer can act on it (for example
+     * `non_canonical_hello` or `unsupported_signature_encoding`). Null when the failure is a plain
+     * mismatch with nothing to fix on the other side.
+     */
+    val rejectionCode: String? = null
+) : OmniTransportException(message)
 
 class ReplayDetectedException(message: String) :
     OmniTransportException(message)

@@ -7,7 +7,10 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.DataInputStream
+import java.io.DataOutputStream
 import java.net.InetAddress
+import java.net.Socket
 
 class OmniTcpTransportTest {
 
@@ -295,5 +298,72 @@ class OmniTcpTransportTest {
 
         client.close()
         server.close()
+    }
+
+    @Test
+    fun `a hello carrying a default field is rejected as non canonical`() = runBlocking {
+        val clientIdentity = JvmEcSigningIdentity.generate("canonical-client", PeerRole.DESKTOP)
+        val serverIdentity = JvmEcSigningIdentity.generate("canonical-server", PeerRole.SERVICE)
+        val serverTrust = InMemoryPeerTrustStore(
+            listOf(
+                PeerTrustRecord(
+                    peerId = clientIdentity.peerId,
+                    publicKeySha256 = clientIdentity.publicKeySha256(),
+                    trustLevel = TransportTrustLevel.FIRST_PARTY,
+                    inboundCapabilities = setOf("chat.*"),
+                    outboundCapabilities = setOf("chat.*")
+                )
+            )
+        )
+        val server = OmniTcpServer(
+            serverIdentity,
+            serverTrust,
+            bindAddress = InetAddress.getLoopbackAddress(),
+            port = 0
+        )
+        server.start(onSession = { it.close() }, onError = {})
+
+        val canonical = canonicalClientHello(clientIdentity)
+        val withExplicitDefault = canonical.replaceFirst("{", "{\"protocolVersion\":2,")
+
+        val accepted = sendRawHello(server.localPort, canonical)
+        val rejected = sendRawHello(server.localPort, withExplicitDefault)
+
+        assertTrue("a canonical hello must be admitted", accepted.accepted)
+        assertFalse("a hello carrying a default-valued field must be refused", rejected.accepted)
+        assertEquals("non_canonical_hello", rejected.rejectionCode)
+
+        server.close()
+    }
+
+    private fun canonicalClientHello(identity: SigningIdentity): String {
+        val hello = ClientHello(
+            peerId = identity.peerId,
+            role = identity.role,
+            identityPublicKeyHex = identity.publicKeyEncoded.toHex(),
+            ephemeralPublicKeyHex = TransportCrypto.generateEphemeral().pair.public.encoded.toHex(),
+            nonceHex = TransportCrypto.randomBytes(32).toHex(),
+            timestampEpochMs = System.currentTimeMillis(),
+            platformSignerSha256 = identity.platformSignerSha256
+        )
+        return TransportJson.instance.encodeToString(ClientHello.serializer(), hello)
+    }
+
+    private fun sendRawHello(port: Int, helloJson: String): ServerHandshakeResponse {
+        Socket("127.0.0.1", port).use { socket ->
+            val bytes = helloJson.toByteArray(Charsets.UTF_8)
+            val output = DataOutputStream(socket.getOutputStream())
+            output.writeInt(bytes.size)
+            output.write(bytes)
+            output.flush()
+
+            val input = DataInputStream(socket.getInputStream())
+            val response = ByteArray(input.readInt())
+            input.readFully(response)
+            return TransportJson.instance.decodeFromString(
+                ServerHandshakeResponse.serializer(),
+                response.toString(Charsets.UTF_8)
+            )
+        }
     }
 }
