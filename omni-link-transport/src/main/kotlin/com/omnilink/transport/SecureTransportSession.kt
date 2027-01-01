@@ -135,7 +135,33 @@ class SecureTransportSession internal constructor(
             )
         }
 
+        if (message.capability == TRANSPORT_UNPAIR) {
+            handleUnpairRequest(message)
+        }
+
         message
+    }
+
+    /**
+     * The peer asked to be forgotten. The acknowledgement goes out first, while the record still
+     * authorizes this session to write, and only then is the record removed and the session closed.
+     */
+    private fun handleUnpairRequest(message: TransportMessage): Nothing {
+        runCatching {
+            send(
+                TransportMessage(
+                    type = TransportMessageType.RESPONSE,
+                    capability = TRANSPORT_UNPAIRED,
+                    correlationId = message.correlationId,
+                    payload = byteArrayOf()
+                )
+            )
+        }
+        trustStore.remove(remotePeerId)
+        close()
+        throw PeerUnpairedException(
+            "Peer '$remotePeerId' asked to be forgotten; its trust record is removed"
+        )
     }
 
     fun sendUtf8(

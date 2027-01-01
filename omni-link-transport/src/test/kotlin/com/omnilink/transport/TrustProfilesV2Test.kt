@@ -112,4 +112,54 @@ class TrustProfilesV2Test {
             )
         }
     }
+
+    @Test
+    fun `a trusted desktop is a bounded bare pin with a lifetime`() {
+        val candidate = PeerCandidate(
+            peerId = "desktop-2",
+            role = PeerRole.DESKTOP,
+            publicKeySha256 = "aa",
+            platformSignerSha256 = emptySet(),
+            pairingCode = "123456"
+        )
+
+        // A live deadline, not a small constant: a record whose expiry has already passed refuses
+        // every capability, which is the behaviour the next assertion below relies on.
+        val expiry = System.currentTimeMillis() + 60_000L
+        val record = PeerTrustProfiles.trustedDesktop(
+            candidate = candidate,
+            expectedPublicKeySha256 = "aa",
+            inboundCapabilities = emptySet(),
+            outboundCapabilities = setOf("desktop.read_file"),
+            expiresAtEpochMs = expiry
+        )
+
+        assertEquals(TransportTrustLevel.TRUSTED_PARTNER, record.trustLevel)
+        assertEquals(expiry, record.expiresAtEpochMs)
+        assertTrue(record.permitsOutbound("desktop.read_file"))
+        assertFalse(record.permitsOutbound("terminal.exec"))
+        assertFalse(record.copy(expiresAtEpochMs = 1L).permitsOutbound("desktop.read_file"))
+    }
+
+    @Test
+    fun `a trusted desktop pins the signer fingerprints the desktop advertised`() {
+        val candidate = PeerCandidate(
+            peerId = "desktop-3",
+            role = PeerRole.DESKTOP,
+            publicKeySha256 = "aa",
+            platformSignerSha256 = setOf("AB:CD"),
+            pairingCode = "123456"
+        )
+
+        val record = PeerTrustProfiles.trustedDesktop(
+            candidate = candidate,
+            expectedPublicKeySha256 = "aa",
+            inboundCapabilities = emptySet(),
+            outboundCapabilities = setOf("desktop.read_file")
+        )
+
+        assertEquals(setOf("abcd"), record.expectedPlatformSignerSha256)
+        assertTrue(record.verifyCandidate(candidate))
+        assertFalse(record.verifyCandidate(candidate.copy(platformSignerSha256 = setOf("9999"))))
+    }
 }

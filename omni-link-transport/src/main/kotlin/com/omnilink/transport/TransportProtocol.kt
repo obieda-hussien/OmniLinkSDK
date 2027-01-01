@@ -145,6 +145,12 @@ class PeerAuthenticationException(
     val rejectionCode: String? = null
 ) : OmniTransportException(message)
 
+/**
+ * The peer asked to be forgotten. Its trust record has already been removed and the session is
+ * closed; a caller that sees this should treat the pairing as gone rather than retry.
+ */
+class PeerUnpairedException(message: String) : OmniTransportException(message)
+
 class ReplayDetectedException(message: String) :
     OmniTransportException(message)
 
