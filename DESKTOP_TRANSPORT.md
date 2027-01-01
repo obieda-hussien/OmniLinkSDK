@@ -65,6 +65,17 @@ signature mismatch.
 ECDSA signatures are randomized. Two signatures over the same bytes differ, so a peer verifies a
 signature and never compares signatures byte for byte.
 
+### Public key encoding
+
+`identityPublicKeyHex` and `ephemeralPublicKeyHex` carry X.509 SubjectPublicKeyInfo: 91 bytes for
+P-256, starting `3059 3013 0607 2a8648ce3d0201 0608 2a8648ce3d030107`. A 65-byte SEC1 point
+(`04 || x || y`) is a different encoding of the same key and is refused with
+`unsupported_public_key_encoding`.
+
+The pinned fingerprint is SHA-256 over the SPKI bytes, and it is the value a pairing dialog shows.
+An implementation in another language must compute it over the same encoding, or the pins will not
+match even though the key is identical.
+
 ## Session handshake
 
 Every connection uses fresh ephemeral P-256 ECDH keys and 32-byte random nonces.

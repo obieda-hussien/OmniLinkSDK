@@ -19,6 +19,10 @@ interface SigningIdentity {
 
     fun sign(data: ByteArray): ByteArray
 
+    /**
+     * SHA-256 over the X.509 SubjectPublicKeyInfo encoding in [publicKeyEncoded]. This is the value
+     * a peer pins, so it is defined over SPKI and not over a SEC1 point.
+     */
     fun publicKeySha256(): String = sha256Hex(publicKeyEncoded)
 }
 
@@ -105,8 +109,18 @@ data class ExportedJvmIdentity(
 )
 
 internal fun decodeEcPublicKey(encoded: ByteArray): PublicKey =
-    KeyFactory.getInstance(OmniTransportConstants.KEY_ALGORITHM)
-        .generatePublic(X509EncodedKeySpec(encoded))
+    try {
+        KeyFactory.getInstance(OmniTransportConstants.KEY_ALGORITHM)
+            .generatePublic(X509EncodedKeySpec(encoded))
+    } catch (e: Exception) {
+        throw PeerAuthenticationException(
+            "Public key is not a P-256 X.509 SubjectPublicKeyInfo (${encoded.size} bytes). " +
+                "The transport carries SPKI keys, about 91 bytes; a raw 65-byte SEC1 point is a " +
+                "different encoding of the same key and must be wrapped in SPKI before sending. " +
+                "Pinned fingerprints are SHA-256 over the SPKI bytes.",
+            rejectionCode = "unsupported_public_key_encoding"
+        )
+    }
 
 /**
  * Verify an ECDSA signature over SHA-256.
