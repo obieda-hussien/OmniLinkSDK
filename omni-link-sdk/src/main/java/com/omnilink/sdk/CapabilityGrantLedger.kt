@@ -6,6 +6,7 @@ import android.os.Build
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
+import com.omnilink.transport.OmniTransportConstants
 import kotlinx.serialization.Serializable
 import java.io.Closeable
 import java.security.KeyStore
@@ -46,7 +47,7 @@ data class GrantPrincipal(
                 "a transport principal carries no package name and no app signers"
             }
             require(peerId != null && peerId.isNotBlank() && peerId.length <= MAX_PEER_ID_LENGTH) {
-                "transportPeerId must be 1..$MAX_PEER_ID_LENGTH characters"
+                "transportPeerId must be non-blank and no longer than $MAX_PEER_ID_LENGTH characters"
             }
             require(normalizeFingerprint(transportPublicKeySha256.orEmpty()) != null) {
                 "transportPublicKeySha256 must be a SHA-256 fingerprint"
@@ -91,7 +92,14 @@ data class GrantPrincipal(
     companion object {
         const val MAX_SIGNER_COUNT = 8
         const val MAX_PACKAGE_NAME_LENGTH = 255
-        const val MAX_PEER_ID_LENGTH = 128
+
+        /**
+         * The handshake frame that carries a peer id is the only bound the transport puts on one, so
+         * this is the same bound rather than a stricter rule of our own: any peer the transport
+         * accepts can be represented as a principal here. A tighter limit would belong at pairing,
+         * where the user could be told about it, not silently in the ledger.
+         */
+        const val MAX_PEER_ID_LENGTH = OmniTransportConstants.MAX_HANDSHAKE_FRAME_BYTES
     }
 }
 
