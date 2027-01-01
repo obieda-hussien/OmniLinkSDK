@@ -6,6 +6,7 @@ import android.os.Build
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
+import com.omnilink.transport.OmniTransportConstants
 import kotlinx.serialization.Serializable
 import java.io.Closeable
 import java.security.KeyStore
@@ -16,31 +17,89 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
+/**
+ * Who a capability grant is about.
+ *
+ * A principal names exactly one kind of thing, and the two kinds are not interchangeable:
+ *
+ *  - an installed app: [packageName] plus the one to eight signing certificates the host observed;
+ *  - a paired transport peer: [transportPeerId] plus the single key pinned for it, and no package
+ *    and no app signers, because a peer is not an app.
+ *
+ * The two shapes never match each other, in either direction. A package name is an identifier a
+ * desktop peer cannot hold, and a transport key proves possession of a key rather than the identity
+ * of the binary behind it, so a grant minted for one must not authorize the other.
+ */
 @Serializable
 data class GrantPrincipal(
-    val packageName: String,
-    val signerSha256: Set<String>
+    val packageName: String = "",
+    val signerSha256: Set<String> = emptySet(),
+    /** The paired transport peer, when this principal names a peer rather than an installed app. */
+    val transportPeerId: String? = null,
+    /** The SHA-256 fingerprint of the key pinned for [transportPeerId]. */
+    val transportPublicKeySha256: String? = null
 ) {
     init {
-        require(packageName.isNotBlank() && packageName.length <= 255) { "packageName must be 1..255 characters" }
-        require(signerSha256.isNotEmpty() && signerSha256.size <= MAX_SIGNER_COUNT &&
-            signerSha256.all { normalizeFingerprint(it) != null }
-        ) {
-            "signerSha256 must contain one or more SHA-256 fingerprints"
+        val peerId = transportPeerId
+        val namesTransport = peerId != null || transportPublicKeySha256 != null
+        if (namesTransport) {
+            require(packageName.isBlank() && signerSha256.isEmpty()) {
+                "a transport principal carries no package name and no app signers"
+            }
+            require(peerId != null && peerId.isNotBlank() && peerId.length <= MAX_PEER_ID_LENGTH) {
+                "transportPeerId must be non-blank and no longer than $MAX_PEER_ID_LENGTH characters"
+            }
+            require(normalizeFingerprint(transportPublicKeySha256.orEmpty()) != null) {
+                "transportPublicKeySha256 must be a SHA-256 fingerprint"
+            }
+        } else {
+            require(packageName.isNotBlank() && packageName.length <= MAX_PACKAGE_NAME_LENGTH) {
+                "packageName must be 1..$MAX_PACKAGE_NAME_LENGTH characters"
+            }
+            require(signerSha256.isNotEmpty() && signerSha256.size <= MAX_SIGNER_COUNT &&
+                signerSha256.all { normalizeFingerprint(it) != null }
+            ) {
+                "signerSha256 must contain one or more SHA-256 fingerprints"
+            }
         }
     }
 
-    internal fun canonical(): GrantPrincipal = copy(
-        signerSha256 = signerSha256.mapNotNull(::normalizeFingerprint).toSortedSet()
-    )
+    /** True when this principal names a transport peer instead of an installed app. */
+    val isTransport: Boolean get() = transportPeerId != null
 
-    internal fun matches(other: GrantPrincipal): Boolean =
-        packageName == other.packageName &&
+    internal fun canonical(): GrantPrincipal =
+        if (isTransport) {
+            copy(
+                transportPublicKeySha256 =
+                    normalizeFingerprint(transportPublicKeySha256.orEmpty()) ?: transportPublicKeySha256
+            )
+        } else {
+            copy(signerSha256 = signerSha256.mapNotNull(::normalizeFingerprint).toSortedSet())
+        }
+
+    internal fun matches(other: GrantPrincipal): Boolean {
+        if (isTransport != other.isTransport) return false
+        if (isTransport) {
+            return transportPeerId == other.transportPeerId &&
+                normalizeFingerprint(transportPublicKeySha256.orEmpty()) ==
+                normalizeFingerprint(other.transportPublicKeySha256.orEmpty())
+        }
+        return packageName == other.packageName &&
             signerSha256.mapNotNull(::normalizeFingerprint).toSet() ==
             other.signerSha256.mapNotNull(::normalizeFingerprint).toSet()
+    }
 
     companion object {
         const val MAX_SIGNER_COUNT = 8
+        const val MAX_PACKAGE_NAME_LENGTH = 255
+
+        /**
+         * The handshake frame that carries a peer id is the only bound the transport puts on one, so
+         * this is the same bound rather than a stricter rule of our own: any peer the transport
+         * accepts can be represented as a principal here. A tighter limit would belong at pairing,
+         * where the user could be told about it, not silently in the ledger.
+         */
+        const val MAX_PEER_ID_LENGTH = OmniTransportConstants.MAX_HANDSHAKE_FRAME_BYTES
     }
 }
 
@@ -174,6 +233,57 @@ class GrantStoreUnavailableException(message: String, cause: Throwable? = null) 
 private data class EncryptedGrantEnvelope(val version: Int, val iv: String, val ciphertext: String)
 
 /**
+ * The rules for reading a stored grant envelope, kept free of Android types so the version policy
+ * can be tested on the JVM rather than only on a device.
+ *
+ * Version 2 can name a transport peer. Version 1 could only name an installed app, so it still
+ * loads, and a version this build does not know is refused in both directions: an older build
+ * reading a newer store fails closed instead of misreading a transport principal as an app with no
+ * package.
+ */
+internal object GrantEnvelope {
+
+    /** Version 2 adds transport principals; nothing else about the stored form changed. */
+    const val CURRENT_VERSION = 2
+
+    private val SUPPORTED_VERSIONS = 1..CURRENT_VERSION
+
+    /**
+     * The associated data binds the envelope to its version, so a version cannot be flipped without
+     * the decryption failing, and a version 1 envelope still decrypts under the data it was written
+     * with.
+     */
+    fun aad(packageName: String, preferencesName: String, version: Int): ByteArray =
+        "$packageName:$preferencesName:$version".toByteArray(Charsets.UTF_8)
+
+    fun requireSupported(version: Int) {
+        require(version in SUPPORTED_VERSIONS) {
+            "capability grant envelope version $version is not supported by this build"
+        }
+    }
+
+    /**
+     * Decodes a decrypted snapshot and enforces what its version could have written. A version 1
+     * envelope that carries a transport principal is not a version 1 envelope, so it is refused
+     * rather than read as an app with an empty package.
+     */
+    fun decodeSnapshot(version: Int, plaintext: String): CapabilityGrantSnapshot {
+        requireSupported(version)
+        val snapshot = OmniJson.instance.decodeFromString(CapabilityGrantSnapshot.serializer(), plaintext)
+        if (version < CURRENT_VERSION) {
+            require(snapshot.namesAppsOnly()) {
+                "a version $version capability grant envelope cannot carry a transport principal"
+            }
+        }
+        return snapshot
+    }
+}
+
+private fun CapabilityGrantSnapshot.namesAppsOnly(): Boolean =
+    grants.all { !it.requester.isTransport && !it.provider.isTransport } &&
+        blockedPairs.all { !it.requester.isTransport && !it.provider.isTransport }
+
+/**
  * Private app storage encrypted with an Android Keystore AES-GCM key. On Android versions without
  * Android Keystore AES support, persistent grants are unavailable and the ledger fails closed.
  */
@@ -183,7 +293,7 @@ class AndroidEncryptedCapabilityGrantPersistence(
 ) : CapabilityGrantPersistence {
     private val appContext = context.applicationContext
     private val preferences = appContext.getSharedPreferences(preferencesName, Context.MODE_PRIVATE)
-    private val aad = "${appContext.packageName}:$preferencesName:$ENVELOPE_VERSION".toByteArray(Charsets.UTF_8)
+    private fun aad(version: Int) = GrantEnvelope.aad(appContext.packageName, preferencesName, version)
 
     override val supportsPersistentGrants: Boolean
         get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.M
@@ -196,15 +306,15 @@ class AndroidEncryptedCapabilityGrantPersistence(
         try {
             require(encoded.length <= MAX_ENCRYPTED_ENVELOPE_CHARS) { "encrypted grant state exceeds size limit" }
             val envelope = OmniJson.instance.decodeFromString(EncryptedGrantEnvelope.serializer(), encoded)
-            require(envelope.version == ENVELOPE_VERSION)
+            GrantEnvelope.requireSupported(envelope.version)
             val iv = Base64.decode(envelope.iv, Base64.NO_WRAP)
             val ciphertext = Base64.decode(envelope.ciphertext, Base64.NO_WRAP)
             require(iv.size == GCM_IV_BYTES && ciphertext.size >= GCM_TAG_BYTES / 8)
             val cipher = Cipher.getInstance(TRANSFORMATION)
             cipher.init(Cipher.DECRYPT_MODE, getOrCreateKey(), GCMParameterSpec(GCM_TAG_BYTES, iv))
-            cipher.updateAAD(aad)
+            cipher.updateAAD(aad(envelope.version))
             val plaintext = cipher.doFinal(ciphertext).toString(Charsets.UTF_8)
-            OmniJson.instance.decodeFromString(CapabilityGrantSnapshot.serializer(), plaintext)
+            GrantEnvelope.decodeSnapshot(envelope.version, plaintext)
         } catch (error: Exception) {
             throw GrantStoreUnavailableException("Encrypted capability grant data is unreadable; authorization is disabled", error)
         }
@@ -215,13 +325,13 @@ class AndroidEncryptedCapabilityGrantPersistence(
         try {
             val cipher = Cipher.getInstance(TRANSFORMATION)
             cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey())
-            cipher.updateAAD(aad)
+            cipher.updateAAD(aad(GrantEnvelope.CURRENT_VERSION))
             val plaintext = OmniJson.instance.encodeToString(CapabilityGrantSnapshot.serializer(), snapshot)
                 .toByteArray(Charsets.UTF_8)
             require(plaintext.size <= MAX_GRANT_SNAPSHOT_BYTES) { "capability grant state exceeds size limit" }
             val encrypted = cipher.doFinal(plaintext)
             val envelope = EncryptedGrantEnvelope(
-                version = ENVELOPE_VERSION,
+                version = GrantEnvelope.CURRENT_VERSION,
                 iv = Base64.encodeToString(cipher.iv, Base64.NO_WRAP),
                 ciphertext = Base64.encodeToString(encrypted, Base64.NO_WRAP)
             )
@@ -276,7 +386,6 @@ class AndroidEncryptedCapabilityGrantPersistence(
 
     private companion object {
         const val KEY_SNAPSHOT = "encrypted_snapshot_v1"
-        const val ENVELOPE_VERSION = 1
         const val GCM_IV_BYTES = 12
         const val GCM_TAG_BYTES = 128
         const val TRANSFORMATION = "AES/GCM/NoPadding"

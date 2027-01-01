@@ -6,6 +6,13 @@ current local identity verification for every authorization check. The ledger da
 authenticate identities; the host must construct principals from installed package signer facts and
 must never construct them from request JSON.
 
+`GrantPrincipal` names exactly one kind of identity: an installed app (package name plus one to
+eight signer fingerprints) or a paired transport peer (peer id plus the single key pinned for it,
+with no package and no signers). The two shapes never match each other, so a grant minted for a peer
+cannot authorize an app, and the reverse. A pinned transport key is a key, not a binary identity: it
+proves possession of the key the host pinned at pairing, and the host still decides what that peer
+may do.
+
 ## Decisions
 
 - `THIS_ACTION` requires an action ID and allows that action once.
@@ -36,6 +43,12 @@ Use `AndroidEncryptedCapabilityGrantPersistence` for host-owned persistent decis
 (API 23) and newer. It encrypts the snapshot with an AES-GCM key stored in Android Keystore and binds
 the ciphertext to the app package and preference name. Writes use synchronous `commit()` so a grant
 is never used before its durable write succeeds. Run ledger operations on a worker thread.
+
+The stored envelope is versioned. Version 2 can carry transport principals; a version 1 envelope
+still loads and is accepted only when every principal names an app, because version 1 could not
+express a peer. A version this build does not know is refused, so an older build reading a newer
+store fails closed rather than reading a peer as an app with no package. The version is bound into
+the authenticated data, so it cannot be flipped without the decryption failing.
 
 If stored data is corrupt, the Keystore key is unavailable, or a write fails, the ledger fails closed.
 The caller should surface that state and require the user to review/recreate grants; do not replace an
