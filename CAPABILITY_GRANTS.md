@@ -27,6 +27,14 @@ may do.
 - `BLOCK` blocks the requester/provider pair across capabilities. It requires durable storage and
   remains until explicit unblock or identity-wide revocation.
 
+`purpose` is compared byte for byte, together with the data scopes and the risk class, whenever the
+ledger decides whether a stored decision still applies. A host must therefore send a fixed phrase per
+capability and scope. Anything request-specific in the purpose - a path, a count, a timestamp, a
+different sentence for the same intent - makes every stored decision stop matching, which silently
+turns `ALWAYS_FOR_THIS_CAPABILITY_AND_SCOPE` into a no-op and asks the user again on every call. The
+same rule is why a reworded request never reuses an approval: it matches no allow record, so it fails
+closed and the user is asked afresh.
+
 Resource scopes are exact identifiers. The global scope must be declared with `global = true`; wildcard
 matching is not supported. One-time approvals and denials expire after ten minutes. Expired session
 grants are capped at 24 hours.
