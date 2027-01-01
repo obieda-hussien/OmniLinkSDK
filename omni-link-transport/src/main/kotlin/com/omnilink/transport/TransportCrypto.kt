@@ -80,8 +80,30 @@ internal object TransportCrypto {
         val agreement = KeyAgreement.getInstance(OmniTransportConstants.KEY_AGREEMENT_ALGORITHM)
         agreement.init(localEphemeral.pair.private)
         agreement.doPhase(decodeEcPublicKey(remoteEphemeralPublic), true)
+        // JCE ECDH returns the raw x-coordinate of the shared point (32 bytes for P-256), not the
+        // full point and not a hash of it. This value is the KDF input; a peer that feeds anything
+        // else derives different keys and fails on the first AEAD tag instead of here.
         val sharedSecret = agreement.generateSecret()
+        return deriveSessionKeysFromSecret(sharedSecret, clientNonce, serverNonce, transcript)
+    }
 
+    /**
+     * The key schedule, separated from the key agreement so the recipe can be pinned by a
+     * known-answer test with fixed inputs.
+     *
+     * salt = SHA-256(clientNonce || serverNonce || SHA-256(transcript)); PRK = HMAC-SHA256(salt,
+     * sharedSecret); OKM = HKDF-Expand(PRK, "omnilink-session-v1", 72), split into the two keys and
+     * the two nonce prefixes; the session id is the first 16 bytes of SHA-256(transcript).
+     */
+    fun deriveSessionKeysFromSecret(
+        sharedSecret: ByteArray,
+        clientNonce: ByteArray,
+        serverNonce: ByteArray,
+        transcript: ByteArray
+    ): DerivedSessionKeys {
+        require(sharedSecret.size == 32) {
+            "P-256 shared secret must be the 32-byte x-coordinate, got ${sharedSecret.size} bytes"
+        }
         val salt = sha256(concat(clientNonce, serverNonce, sha256(transcript)))
         val prk = hmacSha256(salt, sharedSecret)
         val okm = hkdfExpand(prk, "omnilink-session-v1".toByteArray(Charsets.UTF_8), 72)

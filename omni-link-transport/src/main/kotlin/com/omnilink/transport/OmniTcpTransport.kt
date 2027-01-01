@@ -8,6 +8,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.jsonObject
 import java.io.Closeable
 import java.io.DataInputStream
 import java.io.DataOutputStream
@@ -148,7 +149,8 @@ private fun performClientHandshake(
     val clientHelloBytes = encode(clientHello)
     writeHandshakeFrame(output, clientHelloBytes)
 
-    val response = decode<ServerHandshakeResponse>(readHandshakeFrame(input))
+    val responseBytes = readHandshakeFrame(input)
+    val response = decode<ServerHandshakeResponse>(responseBytes)
     if (!response.accepted || response.hello == null || response.signatureHex == null) {
         throw HandshakeRejectedException(
             response.rejectionCode ?: "server_rejected",
@@ -163,6 +165,10 @@ private fun performClientHandshake(
         maxClockSkewMillis = config.maxClockSkewMillis
     )
     val serverHelloBytes = encode(serverHello)
+    val receivedServerHello = helloFieldBytes(responseBytes, HELLO_FIELD)
+    if (receivedServerHello == null || !receivedServerHello.contentEquals(serverHelloBytes)) {
+        throw nonCanonicalHello()
+    }
     val serverIdentityKey = serverHello.identityPublicKeyHex.hexToBytes()
     val serverFingerprint = sha256Hex(serverIdentityKey)
     val serverCandidate = PeerCandidate(
@@ -263,6 +269,19 @@ private fun performServerHandshake(
     val output = DataOutputStream(socket.getOutputStream().buffered())
     val clientHelloBytes = readHandshakeFrame(input)
     val clientHello = decode<ClientHello>(clientHelloBytes)
+    if (!encode(clientHello).contentEquals(clientHelloBytes)) {
+        writeHandshakeFrame(
+            output,
+            encode(
+                ServerHandshakeResponse(
+                    accepted = false,
+                    rejectionCode = NON_CANONICAL_HELLO,
+                    rejectionMessage = NON_CANONICAL_HELLO_MESSAGE
+                )
+            )
+        )
+        throw HandshakeRejectedException(NON_CANONICAL_HELLO, NON_CANONICAL_HELLO_MESSAGE)
+    }
 
     try {
         validateHello(
@@ -442,12 +461,39 @@ private fun resolveTrustProvisional(
     return TrustResolution(admitted, shouldPersist = true)
 }
 
+private const val HELLO_FIELD = "hello"
+private const val NON_CANONICAL_HELLO = "non_canonical_hello"
+
+private const val NON_CANONICAL_HELLO_MESSAGE =
+    "Handshake hello is not canonically encoded. The transcript signs the exact bytes each side " +
+        "sent, so a hello must be the transport's own encoding of the hello fields: a field carrying " +
+        "its default value is omitted, and fields keep declaration order. Encode the hello with the " +
+        "SDK encoder instead of assembling or extending it by hand."
+
+private fun nonCanonicalHello(): PeerAuthenticationException =
+    PeerAuthenticationException(NON_CANONICAL_HELLO_MESSAGE, NON_CANONICAL_HELLO)
+
+/**
+ * The bytes of [field] as the peer wrote them inside a received handshake frame, or null when the
+ * frame carries no such object. Re-encoding the decoded hello reproduces the peer's bytes only when
+ * the peer encoded canonically, which is what makes this comparison the check. The comparison is
+ * over the JSON tree, so it catches a field carrying its default value or fields in a different
+ * order; differing whitespace inside the nested object still fails the signature check that follows.
+ */
+private fun helloFieldBytes(frameBytes: ByteArray, field: String): ByteArray? =
+    runCatching {
+        TransportJson.instance
+            .parseToJsonElement(frameBytes.toString(Charsets.UTF_8))
+            .jsonObject[field]
+            ?.toString()
+            ?.toByteArray(Charsets.UTF_8)
+    }.getOrNull()
+
 private fun validateHello(
     protocolVersion: Int,
     timestampEpochMs: Long,
     maxClockSkewMillis: Long
-) {
-    require(protocolVersion == OmniTransportConstants.PROTOCOL_VERSION) {
+) {    require(protocolVersion == OmniTransportConstants.PROTOCOL_VERSION) {
         "Unsupported transport protocol $protocolVersion"
     }
     val skew = abs(System.currentTimeMillis() - timestampEpochMs)

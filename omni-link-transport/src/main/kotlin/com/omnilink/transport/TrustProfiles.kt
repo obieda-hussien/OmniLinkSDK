@@ -73,6 +73,19 @@ object PeerTrustProfiles {
         )
     }
 
+    /**
+     * Pin the desktop the user has just paired.
+     *
+     * [inboundCapabilities] may be empty, and an empty set means deny-all inbound: the transport
+     * refuses any application capability that no pattern matches
+     * ([PeerTrustRecord.permitsInbound]), so a peer that must never call back is expressible
+     * without granting a capability nobody handles. Transport-internal control capabilities
+     * (`_transport.ping`, `_transport.pong`) are authorized by trust level rather than by the ACL
+     * because they carry no application payload.
+     *
+     * [outboundCapabilities] must be explicit. An empty outbound set would mean the phone pinned a
+     * peer it can never talk to, which is a pairing mistake rather than a policy.
+     */
     fun trustedDesktop(
         candidate: PeerCandidate,
         expectedPublicKeySha256: String,
@@ -82,8 +95,8 @@ object PeerTrustProfiles {
         require(constantTimeEqualsHex(expectedPublicKeySha256, candidate.publicKeySha256)) {
             "Desktop transport key does not match the host-owned pinned identity"
         }
-        require(inboundCapabilities.isNotEmpty() && outboundCapabilities.isNotEmpty()) {
-            "Trusted desktop capabilities must be explicit in both directions"
+        require(outboundCapabilities.isNotEmpty()) {
+            "Trusted desktop outbound capabilities must be explicit"
         }
         return PeerTrustRecord(
             peerId = candidate.peerId,

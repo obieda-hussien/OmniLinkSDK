@@ -55,6 +55,27 @@ Instead:
 The APK signer fingerprints are useful for policy and continuity checks, but they are **not** treated
 as standalone remote proof of APK signing-key possession.
 
+### Signature encoding
+
+Handshake signatures are ECDSA over SHA-256, encoded as ASN.1 DER: a `SEQUENCE` of two `INTEGER`s,
+r then s. This is the JVM's `SHA256withECDSA` convention. A raw 64-byte r||s pair is a different
+encoding, and the SDK refuses it with `unsupported_signature_encoding` instead of reporting a
+signature mismatch.
+
+ECDSA signatures are randomized. Two signatures over the same bytes differ, so a peer verifies a
+signature and never compares signatures byte for byte.
+
+### Public key encoding
+
+`identityPublicKeyHex` and `ephemeralPublicKeyHex` carry X.509 SubjectPublicKeyInfo: 91 bytes for
+P-256, starting `3059 3013 0607 2a8648ce3d0201 0608 2a8648ce3d030107`. A 65-byte SEC1 point
+(`04 || x || y`) is a different encoding of the same key and is refused with
+`unsupported_public_key_encoding`.
+
+The pinned fingerprint is SHA-256 over the SPKI bytes, and it is the value a pairing dialog shows.
+An implementation in another language must compute it over the same encoding, or the pins will not
+match even though the key is identical.
+
 ## Session handshake
 
 Every connection uses fresh ephemeral P-256 ECDH keys and 32-byte random nonces.
@@ -70,6 +91,43 @@ The derived material contains independent:
 - server -> client GCM nonce prefix.
 
 The long-lived private identity key is never used as an encryption key.
+
+### Session key derivation
+
+The KDF input is the raw ECDH shared secret: the 32-byte x-coordinate of the shared P-256 point, as
+`KeyAgreement.generateSecret()` returns it. It is not the full point and not a hash of it.
+
+```text
+salt                        = SHA-256(clientNonce || serverNonce || SHA-256(transcript))
+PRK                         = HMAC-SHA256(salt, sharedSecret)
+OKM                         = HKDF-Expand(PRK, "omnilink-session-v1", 72)
+client -> server key        = OKM[0..32]
+server -> client key        = OKM[32..64]
+client -> server nonce prefix = OKM[64..68]
+server -> client nonce prefix = OKM[68..72]
+session id                  = first 16 bytes of SHA-256(transcript), hex
+```
+
+`transcript` is the handshake transcript described above. A peer that feeds a different secret or a
+different info string derives different keys, and the mismatch surfaces as an AEAD tag failure on
+the first frame rather than at the handshake. `TransportCryptoTest` pins this recipe with fixed
+inputs so it cannot drift silently.
+
+### Hello encoding is part of the protocol
+
+Each hello is signed as raw bytes, so its encoding is a wire rule rather than an implementation
+detail. A hello is canonical when it is the transport's own encoding of the hello fields:
+
+- a field carrying its default value is omitted (`protocolVersion`, `platformSignerSha256`,
+  `supportedFeatures`),
+- fields appear in declaration order,
+- the object is compact JSON with no insignificant whitespace.
+
+The client rebuilds the transcript by decoding the server hello and re-encoding it, so a server that
+adds a default-valued field produces a hello whose signature cannot verify. The SDK therefore checks
+canonical encoding before verifying: a server hello that is not canonical fails the client with
+`non_canonical_hello`, and a client hello that is not canonical is answered with the rejection code
+`non_canonical_hello`. The transcript itself is unchanged by this check; only the diagnosis is.
 
 ## Frame security
 
@@ -118,6 +176,16 @@ CORE
 ```
 
 Trust level alone does not grant authority. The inbound/outbound capability ACL is always enforced.
+
+An empty ACL means deny-all in that direction, not "no restriction". `PeerTrustProfiles.trustedDesktop`
+accepts an empty inbound set, which is how a peer that must never call back is pinned. The only
+inbound capabilities such a session still carries are the transport-internal `_transport.ping` and
+`_transport.pong` control messages, which are authorized by trust level and carry no application
+payload.
+
+An expired record (`expiresAtEpochMs` in the past) is inert: inbound and outbound application
+capabilities are refused and the record no longer authenticates the peer, so a lapse closes both
+directions until the user pairs again.
 
 Capability patterns can be exact, global `*`, or prefix wildcards such as:
 
