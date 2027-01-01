@@ -1,4 +1,4 @@
-# Authorized external execution in OmniLink 3.0
+# Authorized external execution in OmniLink 3.1
 
 `AuthorizedExternalAppExecutor` joins the route planner and the capability grant ledger at one
 opt-in execution boundary. The host can use `HostVerifiedAppPairResolver.android(context, target,
@@ -25,4 +25,4 @@ The host still owns the UI, adapter implementation, Android permission checks, e
 and error reporting. In-flight operations must cooperate with cancellation and check revocation
 at their irreversible commit point; the executor checks a grant before entry, not during the
 adapter's work. This API does not automatically wire into `ExtensionService` or Omni Dev Workspace.
-Verify the `v3.0.0` published artifacts before updating consumers.
+Verify the `v3.1.0` published artifacts before updating consumers.

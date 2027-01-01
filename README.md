@@ -1,4 +1,4 @@
-# OmniLinkSDK 3.0
+# OmniLinkSDK 3.1
 
 [![](https://jitpack.io/v/obieda-hussien/OmniLinkSDK.svg)](https://jitpack.io/#obieda-hussien/OmniLinkSDK)
 
@@ -12,8 +12,8 @@ or shipping derivative builds of this source is not permitted except for the lim
 rights that apply to public repositories. See [LICENSE](LICENSE), [NOTICE.md](NOTICE.md), and
 [CONTRIBUTING.md](CONTRIBUTING.md).
 
-Version **3.0.0** is the source version prepared for release. Consumers should verify that the
-`v3.0.0` tag, GitHub release and JitPack modules exist before updating their builds. The modules
+Version **3.1.0** is the source version prepared for release. Consumers should verify that the
+`v3.1.0` tag, GitHub release and JitPack modules exist before updating their builds. The modules
 retain distinct trust boundaries:
 
 - `omni-link-public`: narrow Ask/Share/Open contracts for unknown or third-party Android apps;
@@ -27,16 +27,19 @@ receiving host from Android signing identity, pinned transport identity and expl
 The version source of truth is:
 
 ```properties
-OMNILINK_VERSION=3.0.0
+OMNILINK_VERSION=3.1.0
 ```
 
 in `gradle.properties`.
 
-Version 3.0 adds hardened transfer/session handling, host-controlled Android identity and Binder
-capability discovery, exact-scope grants, a consent coordinator and an opt-in external-app executor.
+Version 3.1 bounds transport trust with an expiry and an unpair message, adds an opt-in StrongBox
+parameter for the transport key, and lets a consent grant name a paired desktop peer alongside an
+installed app. Version 3.0 added hardened transfer/session handling, host-controlled Android identity
+and Binder capability discovery, exact-scope grants, a consent coordinator and an opt-in external-app
+executor.
 See [CHANGELOG.md](CHANGELOG.md) and [AUTHORIZED_EXTERNAL_EXECUTION.md](AUTHORIZED_EXTERNAL_EXECUTION.md).
 Workspace still needs to integrate these APIs and provide its real consent UI and adapters. The
-installation examples below target `v3.0.0` after its publication is verified.
+installation examples below target `v3.1.0` after its publication is verified.
 
 ## Read this first
 
@@ -121,7 +124,7 @@ dependencyResolutionManagement {
 ```kotlin
 dependencies {
     implementation(
-        "com.github.obieda-hussien.OmniLinkSDK:omni-link-sdk:v3.0.0"
+        "com.github.obieda-hussien.OmniLinkSDK:omni-link-sdk:v3.1.0"
     )
 }
 ```
@@ -131,7 +134,7 @@ dependencies {
 ```kotlin
 dependencies {
     implementation(
-        "com.github.obieda-hussien.OmniLinkSDK:omni-link-transport:v3.0.0"
+        "com.github.obieda-hussien.OmniLinkSDK:omni-link-transport:v3.1.0"
     )
 }
 ```
@@ -140,7 +143,7 @@ dependencies {
 
 ```kotlin
 dependencies {
-    implementation("com.github.obieda-hussien.OmniLinkSDK:omni-link-public:v3.0.0")
+    implementation("com.github.obieda-hussien.OmniLinkSDK:omni-link-public:v3.1.0")
 }
 ```
 
@@ -150,7 +153,7 @@ The public module exposes bounded entry points; it does not include the privileg
 
 ```kotlin
 dependencies {
-    implementation("com.github.obieda-hussien:OmniLinkSDK:v3.0.0")
+    implementation("com.github.obieda-hussien:OmniLinkSDK:v3.1.0")
 }
 ```
 

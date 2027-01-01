@@ -4,6 +4,47 @@ All notable OmniLinkSDK changes are documented here.
 
 The repository version is sourced from `OMNILINK_VERSION` in `gradle.properties`.
 
+## 3.1.0
+
+### Transport trust
+
+- Bounded a bare pinned key to the `TRUSTED_PARTNER` ceiling, which is the product's own desktop
+  vocabulary: a key proves possession of the key and nothing about the program behind it, so it
+  cannot carry a wildcard grant. A pinned record now carries an expiry with a default lifetime, and
+  both directions close when it lapses.
+- Added the `_transport.unpair` control message, so a host can retire a pairing and not only add one.
+- Pinned a peer's expected platform signer; a candidate whose platform signers no longer contain it
+  is refused.
+- Enforced the inbound ACL with an explicit empty set as denial, a canonical hello, named encodings
+  and a pinned derivation for the session key.
+- Documented the admission order and pinned it with a test, so the order a candidate is checked in
+  cannot drift from the order the protocol relies on.
+- Added an opt-in StrongBox parameter for the transport key, with a fallback that clears a
+  half-created alias before retrying. The parameter is off by default; the hardware-backed path is
+  not exercised by CI.
+
+### Consent ledger
+
+- A grant can name a paired transport peer. `GrantPrincipal` now has exactly one of two shapes: an
+  installed app (package name plus one to eight signer fingerprints) or a transport peer (peer id
+  plus one pinned transport key). The two shapes never match, so a grant minted for a peer cannot
+  authorize an app, and the reverse is also true.
+- The stored grant envelope is version 2. A version 1 store still loads, and is accepted only when
+  every principal names an app: a version 1 envelope carrying a transport principal is refused
+  rather than read as an app with an empty package. An envelope from a version this build does not
+  know is refused in both directions.
+- The envelope version is bound into the authenticated data, so it cannot change without decryption
+  failing, and an existing version 1 store still decrypts under the data it was written with.
+
+### Compatibility
+
+- Source-compatible: every existing `GrantPrincipal(package, signers)` call site compiles and behaves
+  as before.
+- Binary-incompatible for `GrantPrincipal`: its constructor gained two defaulted parameters.
+- Android Binder protocol 5 and transport wire protocol 2 are unchanged.
+- Existing grant stores need no migration; they are version 1 and their principals are app
+  principals.
+
 ## 3.0.0 (release candidate; verify tag and published artifacts after merge)
 
 ### Security and capability foundations

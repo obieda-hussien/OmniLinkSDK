@@ -1,6 +1,6 @@
-# OmniLink 3.0 Protocol Rules
+# OmniLink 3.1 Protocol Rules
 
-This document is the canonical behavior contract for the Android/Binder side of OmniLink 3.0.
+This document is the canonical behavior contract for the Android/Binder side of OmniLink 3.1.
 
 For "which surface should I use?" start with
 [INTEGRATION_GUIDE.md](INTEGRATION_GUIDE.md).
@@ -19,7 +19,7 @@ capability, every data scope, or every destructive action.
 Current SDK source version (verify publication before consumption):
 
 ```text
-3.0.0
+3.1.0
 ```
 
 Current Android Binder protocol:
