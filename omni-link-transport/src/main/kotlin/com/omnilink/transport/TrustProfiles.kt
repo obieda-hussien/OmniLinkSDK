@@ -8,6 +8,15 @@ package com.omnilink.transport
  */
 object PeerTrustProfiles {
 
+    /**
+     * A chat-only sandbox pairing.
+     *
+     * The ACL here uses `prefix.*` patterns, which [PeerTrustRecord.permitsInbound] interprets. That is
+     * deliberate and bounded: this SDK owns the chat vocabulary, the PAIRED ceiling admits only those
+     * prefixes, and a new `chat.*` capability is meant to work inside a sandbox the user already
+     * approved as "chat". A pairing that takes its capability names from a host or a user does not get
+     * to do this - see [trustedDesktop].
+     */
     fun chatSandbox(candidate: PeerCandidate): PeerTrustRecord =
         PeerTrustRecord(
             peerId = candidate.peerId,
@@ -83,8 +92,12 @@ object PeerTrustProfiles {
      * (`_transport.ping`, `_transport.pong`, `_transport.unpair`) are authorized by trust level
      * rather than by the ACL because they carry no application payload.
      *
-     * [outboundCapabilities] must be explicit. An empty outbound set would mean the phone pinned a
-     * peer it can never talk to, which is a pairing mistake rather than a policy.
+     * Both capability sets must be exact names, and both are checked: a pattern such as `desktop.*`
+     * is refused. An empty outbound set would mean the phone pinned a peer it can never talk to, which
+     * is a pairing mistake rather than a policy. The asymmetry with [chatSandbox] is intended: that
+     * profile's patterns are written by this SDK against a vocabulary it owns, while these names come
+     * from a pairing UI, where `desktop.*` would approve every desktop capability that will ever exist
+     * - including ones written after the user looked at the dialog.
      *
      * The result is a bare key pin: [TransportTrustLevel.TRUSTED_PARTNER], whose ceiling admits the
      * `desktop.*` vocabulary and nothing else, because a pinned key proves possession of a key at
@@ -111,6 +124,9 @@ object PeerTrustProfiles {
         require(outboundCapabilities.isNotEmpty()) {
             "Trusted desktop outbound capabilities must be explicit"
         }
+        require(inboundCapabilities.none(::isCapabilityPattern) && outboundCapabilities.none(::isCapabilityPattern)) {
+            "Trusted desktop capabilities must be exact names: a pattern would authorize capabilities that do not exist yet"
+        }
         return PeerTrustRecord(
             peerId = candidate.peerId,
             publicKeySha256 = candidate.publicKeySha256,
@@ -126,3 +142,13 @@ object PeerTrustProfiles {
         )
     }
 }
+
+/**
+ * Whether a stored ACL entry is a pattern rather than one capability name.
+ *
+ * The transport interprets patterns in a stored record, so a host that builds a record itself can
+ * choose one deliberately. A pairing helper must not: it would be approving capabilities that do not
+ * exist yet on the user's behalf.
+ */
+private fun isCapabilityPattern(capability: String): Boolean =
+    capability == "*" || capability.endsWith(".*")
