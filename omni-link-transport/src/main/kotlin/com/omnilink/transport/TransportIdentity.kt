@@ -6,6 +6,7 @@ import java.security.KeyPairGenerator
 import java.security.PrivateKey
 import java.security.PublicKey
 import java.security.Signature
+import java.security.SignatureException
 import java.security.spec.ECGenParameterSpec
 import java.security.spec.PKCS8EncodedKeySpec
 import java.security.spec.X509EncodedKeySpec
@@ -107,17 +108,54 @@ internal fun decodeEcPublicKey(encoded: ByteArray): PublicKey =
     KeyFactory.getInstance(OmniTransportConstants.KEY_ALGORITHM)
         .generatePublic(X509EncodedKeySpec(encoded))
 
+/**
+ * Verify an ECDSA signature over SHA-256.
+ *
+ * The wire format is ASN.1 DER, a `SEQUENCE` of two `INTEGER`s, which is what `SHA256withECDSA`
+ * produces and consumes on the JVM. A peer built on another stack that sends raw r||s (64 bytes)
+ * fails here, and the failure names the encoding instead of blaming the key. Signatures are
+ * randomized, so callers verify rather than compare bytes.
+ */
 internal fun verifySignature(
     publicKeyEncoded: ByteArray,
     data: ByteArray,
     signatureBytes: ByteArray
 ): Boolean {
+    if (!isDerEcdsaSignature(signatureBytes)) {
+        throw PeerAuthenticationException(
+            "Signature is not an ASN.1 DER ECDSA value over SHA-256: expected a DER SEQUENCE of " +
+                "two INTEGERs (typically 70 to 72 bytes for P-256), got ${signatureBytes.size} " +
+                "bytes. A raw r||s pair is not accepted.",
+            rejectionCode = "unsupported_signature_encoding"
+        )
+    }
     return try {
-        val signature = Signature.getInstance(OmniTransportConstants.SIGNATURE_ALGORITHM)
-        signature.initVerify(decodeEcPublicKey(publicKeyEncoded))
-        signature.update(data)
-        signature.verify(signatureBytes)
-    } catch (_: Exception) {
+        Signature.getInstance(OmniTransportConstants.SIGNATURE_ALGORITHM).run {
+            initVerify(decodeEcPublicKey(publicKeyEncoded))
+            update(data)
+            verify(signatureBytes)
+        }
+    } catch (_: SignatureException) {
+        // Well-formed DER that does not match this key and data is a plain mismatch.
         false
     }
+}
+
+/**
+ * Shape check for an ASN.1 DER `ECDSA-Sig-Value` with a single-byte length prefix, which is what a
+ * P-256 signature always uses. Rejecting anything else here gives a peer that sends another
+ * encoding a named error instead of a silent false.
+ */
+private fun isDerEcdsaSignature(bytes: ByteArray): Boolean {
+    if (bytes.size < 8 || bytes.size > 72) return false
+    if (bytes[0] != 0x30.toByte()) return false
+    if ((bytes[1].toInt() and 0xFF) != bytes.size - 2) return false
+    if (bytes[2] != 0x02.toByte()) return false
+    val rLength = bytes[3].toInt() and 0xFF
+    if (rLength <= 0 || 4 + rLength + 2 > bytes.size) return false
+    val sTagIndex = 4 + rLength
+    if (bytes[sTagIndex] != 0x02.toByte()) return false
+    val sLength = bytes[sTagIndex + 1].toInt() and 0xFF
+    if (sLength <= 0) return false
+    return sTagIndex + 2 + sLength == bytes.size
 }

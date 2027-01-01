@@ -55,6 +55,16 @@ Instead:
 The APK signer fingerprints are useful for policy and continuity checks, but they are **not** treated
 as standalone remote proof of APK signing-key possession.
 
+### Signature encoding
+
+Handshake signatures are ECDSA over SHA-256, encoded as ASN.1 DER: a `SEQUENCE` of two `INTEGER`s,
+r then s. This is the JVM's `SHA256withECDSA` convention. A raw 64-byte r||s pair is a different
+encoding, and the SDK refuses it with `unsupported_signature_encoding` instead of reporting a
+signature mismatch.
+
+ECDSA signatures are randomized. Two signatures over the same bytes differ, so a peer verifies a
+signature and never compares signatures byte for byte.
+
 ## Session handshake
 
 Every connection uses fresh ephemeral P-256 ECDH keys and 32-byte random nonces.

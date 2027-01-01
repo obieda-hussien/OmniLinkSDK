@@ -1,7 +1,9 @@
 package com.omnilink.transport
 
 import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -24,5 +26,21 @@ class TransportIdentityTest {
                 signature
             )
         )
+    }
+
+    @Test
+    fun `a signature must be ASN 1 DER encoded`() {
+        val identity = JvmEcSigningIdentity.generate("desktop-der", PeerRole.DESKTOP)
+        val payload = "omnilink-der-encoding".toByteArray()
+
+        val der = identity.sign(payload)
+        assertTrue(verifySignature(identity.publicKeyEncoded, payload, der))
+
+        // r||s is the other common encoding; it must be named, not silently rejected as a mismatch.
+        val raw = ByteArray(64) { 1 }
+        val error = assertThrows(PeerAuthenticationException::class.java) {
+            verifySignature(identity.publicKeyEncoded, payload, raw)
+        }
+        assertEquals("unsupported_signature_encoding", error.rejectionCode)
     }
 }
