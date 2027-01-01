@@ -53,10 +53,22 @@ data class PeerTrustRecord(
     private fun trustCeilingAllows(capability: String): Boolean = when (trustLevel) {
         TransportTrustLevel.UNTRUSTED -> false
         TransportTrustLevel.PAIRED -> isChatSandboxCapability(capability)
-        TransportTrustLevel.TRUSTED_PARTNER,
+        // A bare key pin proves possession of a key at pairing time and nothing about the binary
+        // behind it, so its ceiling is the product's own desktop vocabulary. A wildcard grant is
+        // refused here even when the ACL carries one: "any capability" is not something a key
+        // alone can be trusted with.
+        TransportTrustLevel.TRUSTED_PARTNER -> isDesktopCapability(capability)
         TransportTrustLevel.FIRST_PARTY,
         TransportTrustLevel.CORE -> true
     }
+
+    /**
+     * Whether [capability] fits this record's trust-level ceiling, ignoring the ACL. A caller that
+     * wants to know whether a peer's granted list would survive a change of trust level asks this
+     * per granted name.
+     */
+    fun capabilityAllowedByCeiling(capability: String): Boolean =
+        isInternalTransportCapability(capability) || trustCeilingAllows(capability)
 
     fun verifyCandidate(candidate: PeerCandidate): Boolean {
         if (peerId != candidate.peerId) return false
@@ -73,8 +85,28 @@ data class PeerTrustRecord(
 internal const val TRANSPORT_PING = "_transport.ping"
 internal const val TRANSPORT_PONG = "_transport.pong"
 
+/**
+ * A peer asking to be forgotten. Transport-level, so it is authorized by trust level rather than by
+ * an application ACL: "forget me" must not depend on the grants it is asking to drop.
+ */
+const val TRANSPORT_UNPAIR = "_transport.unpair"
+
+/** The answer to [TRANSPORT_UNPAIR], sent before the session closes. */
+const val TRANSPORT_UNPAIRED = "_transport.unpaired"
+
 private fun isInternalTransportCapability(capability: String): Boolean =
-    capability == TRANSPORT_PING || capability == TRANSPORT_PONG
+    capability == TRANSPORT_PING ||
+        capability == TRANSPORT_PONG ||
+        capability == TRANSPORT_UNPAIR ||
+        capability == TRANSPORT_UNPAIRED
+
+private const val DESKTOP_CAPABILITY_PREFIX = "desktop."
+
+private fun isDesktopCapability(capability: String): Boolean =
+    capability.startsWith(DESKTOP_CAPABILITY_PREFIX) &&
+        capability.length > DESKTOP_CAPABILITY_PREFIX.length &&
+        !capability.endsWith(".*") &&
+        capability != "*"
 
 private val chatSandboxPrefixes = listOf(
     "chat.",

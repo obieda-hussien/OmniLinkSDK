@@ -195,8 +195,34 @@ search.*
 build.read
 ```
 
-## PAIRED chat-only sandbox
+### Bare key pins are bounded
 
+A bare key pin (`PeerTrustProfiles.trustedDesktop`) is recorded at `TRUSTED_PARTNER`, not
+`FIRST_PARTY`, because a pinned key proves possession of a key at pairing time and nothing about the
+binary or the vendor behind it. Its ceiling admits the `desktop.*` capability vocabulary and refuses
+everything else, including a wildcard grant. `FIRST_PARTY` keeps the unlimited ceiling because its
+profile requires a host-owned transport pin and a host-owned signer allowlist, which is a different
+proof.
+
+`trustedDesktop` also pins the platform signer fingerprints the desktop advertises, when it
+advertises any. That is continuity metadata: the host cannot verify a remote signer independently,
+so the pin catches a different binary reusing the same key, and nothing more.
+
+A pin may carry `expiresAtEpochMs`. An expired record refuses both directions and stops
+authenticating the peer, so a lapse needs a fresh pairing rather than a retry.
+
+### Unpair
+
+Either peer may ask to be forgotten with a `_transport.unpair` control message. It is a
+transport-level capability like `_transport.ping`, so it is authorized by trust level rather than by
+an application ACL: a peer that has decided to stop trusting the other end must be able to say so
+without depending on the grants it is asking to drop. The receiver acknowledges with
+`_transport.unpaired`, removes the record, closes the session, and reports `PeerUnpairedException`
+to its caller. A peer that does not know the message refuses it as unauthorized and keeps its
+record, which is why a sender must treat "no acknowledgement" as "the other end still holds its
+copy".
+
+## PAIRED chat-only sandbox
 `PeerTrustProfiles.chatSandbox(candidate)` provides a safe default for a paired but low-trust peer.
 
 It allows only:

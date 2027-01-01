@@ -80,17 +80,30 @@ object PeerTrustProfiles {
      * refuses any application capability that no pattern matches
      * ([PeerTrustRecord.permitsInbound]), so a peer that must never call back is expressible
      * without granting a capability nobody handles. Transport-internal control capabilities
-     * (`_transport.ping`, `_transport.pong`) are authorized by trust level rather than by the ACL
-     * because they carry no application payload.
+     * (`_transport.ping`, `_transport.pong`, `_transport.unpair`) are authorized by trust level
+     * rather than by the ACL because they carry no application payload.
      *
      * [outboundCapabilities] must be explicit. An empty outbound set would mean the phone pinned a
      * peer it can never talk to, which is a pairing mistake rather than a policy.
+     *
+     * The result is a bare key pin: [TransportTrustLevel.TRUSTED_PARTNER], whose ceiling admits the
+     * `desktop.*` vocabulary and nothing else, because a pinned key proves possession of a key at
+     * pairing time and nothing about the binary or vendor behind it.
+     *
+     * [expiresAtEpochMs] gives the pin a lifetime. An expired record refuses both directions and
+     * stops authenticating the peer, so a lapse needs a fresh pairing rather than a retry.
+     *
+     * When the candidate advertises platform signer fingerprints they are pinned here. That is
+     * continuity metadata, not proof: the host cannot verify a remote signer independently, so the
+     * pin catches a different binary reusing the same key, and nothing more. Pin them and the check
+     * runs ([PeerTrustRecord.verifyCandidate]); leave them empty and it is skipped.
      */
     fun trustedDesktop(
         candidate: PeerCandidate,
         expectedPublicKeySha256: String,
         inboundCapabilities: Set<String>,
-        outboundCapabilities: Set<String>
+        outboundCapabilities: Set<String>,
+        expiresAtEpochMs: Long? = null
     ): PeerTrustRecord {
         require(constantTimeEqualsHex(expectedPublicKeySha256, candidate.publicKeySha256)) {
             "Desktop transport key does not match the host-owned pinned identity"
@@ -101,11 +114,15 @@ object PeerTrustProfiles {
         return PeerTrustRecord(
             peerId = candidate.peerId,
             publicKeySha256 = candidate.publicKeySha256,
-            trustLevel = TransportTrustLevel.FIRST_PARTY,
+            trustLevel = TransportTrustLevel.TRUSTED_PARTNER,
             inboundCapabilities = inboundCapabilities,
             outboundCapabilities = outboundCapabilities,
-            expectedPlatformSignerSha256 = emptySet(),
-            notes = "Pinned trusted desktop identity with explicit directional ACLs"
+            expectedPlatformSignerSha256 = candidate.platformSignerSha256
+                .map(::normalizeFingerprint)
+                .filter { it.isNotEmpty() }
+                .toSet(),
+            expiresAtEpochMs = expiresAtEpochMs,
+            notes = "Bare key pin: bounded to the desktop capability vocabulary; signer pins are continuity metadata only"
         )
     }
 }
