@@ -6,6 +6,18 @@ import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArraySet
 
+/**
+ * Directional authority for one peer.
+ *
+ * [inboundCapabilities] and [outboundCapabilities] are pattern sets (`exact.name`, `prefix.*`, or
+ * `*`). An empty set denies every application capability in that direction; it is not "no
+ * restriction". Transport-internal control capabilities (`_transport.ping`, `_transport.pong`) are
+ * authorized by trust level rather than by the ACL, because they carry no application payload.
+ *
+ * [expiresAtEpochMs] makes the whole record inert once reached: [permitsInbound],
+ * [permitsOutbound] and [verifyCandidate] all refuse an expired record, so a lapse closes both
+ * directions and blocks re-authentication until the user approves a new pairing.
+ */
 @Serializable
 data class PeerTrustRecord(
     val peerId: String,

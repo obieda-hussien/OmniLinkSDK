@@ -1,7 +1,9 @@
 package com.omnilink.transport
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class TrustProfilesV2Test {
@@ -44,6 +46,49 @@ class TrustProfilesV2Test {
                 inboundCapabilities = setOf("workspace.memory.read"),
                 outboundCapabilities = setOf("ide.health"),
                 expectedTransportPublicKeySha256 = "aa"
+            )
+        }
+    }
+
+    @Test
+    fun `trusted desktop may be pinned with no inbound authority`() {
+        val candidate = PeerCandidate(
+            peerId = "desktop-1",
+            role = PeerRole.DESKTOP,
+            publicKeySha256 = "aa",
+            platformSignerSha256 = emptySet(),
+            pairingCode = "123456"
+        )
+
+        val record = PeerTrustProfiles.trustedDesktop(
+            candidate = candidate,
+            expectedPublicKeySha256 = "aa",
+            inboundCapabilities = emptySet(),
+            outboundCapabilities = setOf("desktop.read_file")
+        )
+
+        assertEquals(emptySet<String>(), record.inboundCapabilities)
+        assertFalse(record.permitsInbound("desktop.read_file"))
+        assertFalse(record.permitsInbound("desktop.notify"))
+        assertTrue(record.permitsOutbound("desktop.read_file"))
+    }
+
+    @Test
+    fun `trusted desktop still requires outbound capabilities`() {
+        val candidate = PeerCandidate(
+            peerId = "desktop-1",
+            role = PeerRole.DESKTOP,
+            publicKeySha256 = "aa",
+            platformSignerSha256 = emptySet(),
+            pairingCode = "123456"
+        )
+
+        assertThrows(IllegalArgumentException::class.java) {
+            PeerTrustProfiles.trustedDesktop(
+                candidate = candidate,
+                expectedPublicKeySha256 = "aa",
+                inboundCapabilities = emptySet(),
+                outboundCapabilities = emptySet()
             )
         }
     }

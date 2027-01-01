@@ -43,6 +43,25 @@ class PeerTrustTest {
     }
 
     @Test
+    fun `empty inbound acl refuses every application capability`() {
+        val record = PeerTrustRecord(
+            peerId = "desktop",
+            publicKeySha256 = "aa",
+            trustLevel = TransportTrustLevel.FIRST_PARTY,
+            inboundCapabilities = emptySet(),
+            outboundCapabilities = setOf("desktop.read_file")
+        )
+
+        assertFalse(record.permitsInbound("desktop.read_file"))
+        assertFalse(record.permitsInbound("desktop.notify"))
+        assertFalse(record.permitsInbound("*"))
+        assertTrue(record.permitsOutbound("desktop.read_file"))
+        // Transport control is authorized by trust level, not by the application ACL.
+        assertTrue(record.permitsInbound(TRANSPORT_PING))
+        assertTrue(record.permitsOutbound(TRANSPORT_PONG))
+    }
+
+    @Test
     fun `expired record denies both directions`() {
         val record = PeerTrustRecord(
             peerId = "old",

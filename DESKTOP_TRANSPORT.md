@@ -119,6 +119,16 @@ CORE
 
 Trust level alone does not grant authority. The inbound/outbound capability ACL is always enforced.
 
+An empty ACL means deny-all in that direction, not "no restriction". `PeerTrustProfiles.trustedDesktop`
+accepts an empty inbound set, which is how a peer that must never call back is pinned. The only
+inbound capabilities such a session still carries are the transport-internal `_transport.ping` and
+`_transport.pong` control messages, which are authorized by trust level and carry no application
+payload.
+
+An expired record (`expiresAtEpochMs` in the past) is inert: inbound and outbound application
+capabilities are refused and the record no longer authenticates the peer, so a lapse closes both
+directions until the user pairs again.
+
 Capability patterns can be exact, global `*`, or prefix wildcards such as:
 
 ```text

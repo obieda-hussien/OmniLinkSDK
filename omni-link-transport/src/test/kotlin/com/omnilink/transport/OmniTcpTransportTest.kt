@@ -238,4 +238,62 @@ class OmniTcpTransportTest {
         assertTrue(rejected)
         server.close()
     }
+
+    @Test
+    fun `pinned peer with no inbound authority is refused on the first inbound frame`() = runBlocking {
+        val serverIdentity = JvmEcSigningIdentity.generate("phone", PeerRole.ANDROID)
+        val clientIdentity = JvmEcSigningIdentity.generate("desktop", PeerRole.DESKTOP)
+
+        val serverTrust = InMemoryPeerTrustStore(
+            listOf(
+                PeerTrustRecord(
+                    peerId = clientIdentity.peerId,
+                    publicKeySha256 = clientIdentity.publicKeySha256(),
+                    trustLevel = TransportTrustLevel.FIRST_PARTY,
+                    inboundCapabilities = emptySet(),
+                    outboundCapabilities = setOf("desktop.*")
+                )
+            )
+        )
+        val clientTrust = InMemoryPeerTrustStore(
+            listOf(
+                PeerTrustRecord(
+                    peerId = serverIdentity.peerId,
+                    publicKeySha256 = serverIdentity.publicKeySha256(),
+                    trustLevel = TransportTrustLevel.FIRST_PARTY,
+                    inboundCapabilities = setOf("desktop.*"),
+                    outboundCapabilities = setOf("chat.ask")
+                )
+            )
+        )
+
+        val failure = CompletableDeferred<Throwable>()
+        val server = OmniTcpServer(
+            serverIdentity,
+            serverTrust,
+            bindAddress = InetAddress.getLoopbackAddress(),
+            port = 0
+        )
+        server.start(
+            onSession = { session ->
+                try {
+                    session.receive()
+                } catch (error: Throwable) {
+                    failure.complete(error)
+                }
+            }
+        )
+
+        val client = OmniTcpClient.connect("127.0.0.1", server.localPort, clientIdentity, clientTrust)
+        runCatching { client.sendUtf8(capability = "chat.ask", text = "hello") }
+
+        val error = withTimeout(5_000) { failure.await() }
+        assertTrue(
+            "expected TransportAuthorizationException, got ${error::class.java.simpleName}: ${error.message}",
+            error is TransportAuthorizationException
+        )
+
+        client.close()
+        server.close()
+    }
 }
