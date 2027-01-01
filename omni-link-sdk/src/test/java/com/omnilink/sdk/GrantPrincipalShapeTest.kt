@@ -39,12 +39,15 @@ class GrantPrincipalShapeTest {
 
     @Test
     fun `canonical normalizes the pinned key so two spellings of one key are one principal`() {
+        // Same key as `peer`, written in upper case. The first version of this test used a
+        // different key by mistake and asserted that two keys match, which is the opposite of the
+        // property it is here to protect.
         val upper = GrantPrincipal(
             transportPeerId = "desktop-1",
-            transportPublicKeySha256 = "AB".repeat(32)
+            transportPublicKeySha256 = "b".repeat(64).uppercase()
         )
-        assertEquals("ab".repeat(32), upper.canonical().transportPublicKeySha256)
-        assertTrue(upper.canonical().matches(peer.copy(transportPublicKeySha256 = "b".repeat(64).uppercase())))
+        assertEquals("b".repeat(64), upper.canonical().transportPublicKeySha256)
+        assertTrue(upper.canonical().matches(peer))
     }
 
     private fun assertIllegalArgument(block: () -> Unit) {
