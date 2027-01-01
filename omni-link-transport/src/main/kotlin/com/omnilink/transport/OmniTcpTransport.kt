@@ -345,6 +345,14 @@ private fun performServerHandshake(
         )
     )
 
+    // Admission runs on the hello, before ClientProof is read, and that ordering is deliberate:
+    // an unknown peer is turned away in one round trip instead of being asked for a signature it
+    // cannot produce, and a rejected peer therefore never learns whether its key would have been
+    // accepted. The cost is that an unproven peer learns the server's identity and the pairing code
+    // from the hello it already received; those are public-key material and a six-digit code, and
+    // both are useless without a pin the user approves. Moving admission after the proof would mean
+    // an extra round trip for every unknown peer and a protocol-version bump, so the wire stays as
+    // it is and this comment is the record of the choice.
     val clientTrustResolution = try {
         resolveTrustProvisional(trustStore, admissionHandler, clientCandidate)
     } catch (e: Exception) {
